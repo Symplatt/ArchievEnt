@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'editor.dart';
+import 'home.dart' show categoryGlyph;
 import 'model.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -53,38 +54,35 @@ class DetailPage extends StatelessWidget {
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(Warm.page, 16, Warm.page, 24),
               child: SelectionArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 16,
-                  children: [
-                    _overview(entry),
-                    if (entry.description.isNotEmpty)
-                      _section(
-                        '简介',
-                        Text(
-                          entry.description,
-                          style: const TextStyle(fontSize: 16, height: 1.75),
+                child: DefaultTextStyle.merge(
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.5,
+                    color: Warm.ink,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 24,
+                    children: [
+                      _overview(entry),
+                      ?_facts(context, entry),
+                      if (entry.description.isNotEmpty)
+                        _section(
+                          '简介',
+                          Text(
+                            entry.description,
+                            style: const TextStyle(fontSize: 16, height: 1.75),
+                          ),
                         ),
-                      ),
-                    if (entry.channel.isNotEmpty)
-                      _section(
-                        entry.kind.channelLabel,
-                        _link(context, entry.channel),
-                      ),
-                    if (entry.completedAt != null)
-                      _section('看完时间', Text(_formatDate(entry.completedAt!))),
-                    if (entry.profiles.isNotEmpty)
-                      _section('平台', _platforms(context, entry)),
-                    if (entry.progress.isNotEmpty)
-                      _section('观看进度', Text(entry.progress)),
-                    if (entry.masterpiece.isNotEmpty)
-                      _section('代表作', Text(entry.masterpiece)),
-                    if (entry.image.isNotEmpty)
-                      _section(
-                        '代表作',
-                        _Artwork(file: store.imageFile(entry.image)),
-                      ),
-                  ],
+                      if (entry.profiles.isNotEmpty)
+                        _section('平台', _platforms(context, entry)),
+                      if (entry.image.isNotEmpty)
+                        _section(
+                          '代表作',
+                          _Artwork(file: store.imageFile(entry.image)),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -95,85 +93,128 @@ class DetailPage extends StatelessWidget {
   }
 
   Widget _overview(Entry entry) {
-    final info = [if (entry.status != null) entry.status!.label, ...entry.tags];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 10,
+      spacing: 12,
       children: [
-        Text(
-          entry.name,
-          style: const TextStyle(
-            fontSize: 26,
-            height: 1.32,
-            fontWeight: FontWeight.w700,
-          ),
+        Row(
+          spacing: 16,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 10,
+                children: [
+                  Text(
+                    entry.name,
+                    style: const TextStyle(
+                      fontSize: 28,
+                      height: 1.32,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (entry.status != null || entry.author.isNotEmpty)
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (entry.status != null)
+                          ArchivePill(entry.status!.label, active: true),
+                        if (entry.author.isNotEmpty)
+                          Text(
+                            entry.author,
+                            semanticsLabel: '作者 ${entry.author}',
+                            style: const TextStyle(
+                              color: Warm.muted,
+                              fontSize: 16,
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            categoryGlyph(entry.kind, 56),
+          ],
         ),
-        if (entry.author.isNotEmpty)
-          Text(
-            entry.author,
-            semanticsLabel: '作者 ${entry.author}',
-            style: const TextStyle(color: Warm.muted, fontSize: 16),
-          ),
-        if (info.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final value in info)
-                DecoratedBox(
-                  decoration: const ShapeDecoration(
-                    color: Warm.tint,
-                    shape: StadiumBorder(),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    child: Text(
-                      value,
-                      style: const TextStyle(
-                        color: Warm.accent,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+        if (entry.tags.isNotEmpty) TagList(entry.tags),
       ],
     );
   }
 
-  Widget _section(String label, Widget child) {
+  Widget? _facts(BuildContext context, Entry entry) {
+    final fields = [
+      if (entry.channel.isNotEmpty)
+        (entry.kind.channelLabel, _link(context, entry.channel)),
+      if (entry.completedAt != null)
+        ('看完时间', Text(_formatDate(entry.completedAt!))),
+      if (entry.progress.isNotEmpty) ('观看进度', Text(entry.progress)),
+      if (entry.masterpiece.isNotEmpty) ('代表作', Text(entry.masterpiece)),
+    ];
+    if (fields.isEmpty) return null;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(Warm.inset),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                color: Warm.muted,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            DefaultTextStyle.merge(
-              style: const TextStyle(
-                fontSize: 16,
-                height: 1.5,
-                color: Warm.ink,
-              ),
-              child: child,
-            ),
-          ],
+        padding: const EdgeInsets.symmetric(
+          horizontal: Warm.inset,
+          vertical: 6,
+        ),
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(fontSize: 16, height: 1.5, color: Warm.ink),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final labelWidth =
+                  MediaQuery.textScalerOf(context).scale(14) * 4 + 4;
+              final stacked = box.maxWidth < labelWidth * 3.5;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, field) in fields.indexed) ...[
+                    if (index > 0) const Divider(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Flex(
+                        direction: stacked ? Axis.vertical : Axis.horizontal,
+                        crossAxisAlignment: stacked
+                            ? CrossAxisAlignment.start
+                            : CrossAxisAlignment.center,
+                        spacing: stacked ? 4 : 16,
+                        children: [
+                          SizedBox(
+                            width: stacked ? null : labelWidth,
+                            child: Text(
+                              field.$1,
+                              style: const TextStyle(
+                                color: Warm.muted,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                          if (stacked) field.$2 else Expanded(child: field.$2),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
+
+  Widget _section(String label, Widget child) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 10,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      ),
+      child,
+    ],
+  );
 
   Widget _platforms(BuildContext context, Entry entry) {
     return Column(

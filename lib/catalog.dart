@@ -231,19 +231,24 @@ class _CatalogPageState extends State<CatalogPage> {
       return LayoutBuilder(
         builder: (context, c) {
           final width = (c.maxWidth - 12) / 2;
-          final height = MediaQuery.textScalerOf(context).scale(16);
-          return GridView.builder(
+          // 同一行按较高的卡片排版，标签换行时保持图片与姓名对齐。
+          return ListView.separated(
             controller: _scroll,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.only(bottom: 24),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisExtent: width * 1.12 + height * 3 + 32,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 16,
+            itemCount: (entries.length + 1) ~/ 2,
+            separatorBuilder: (_, _) => const SizedBox(height: 16),
+            itemBuilder: (context, row) => IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: [
+                  for (final i in [row * 2, row * 2 + 1])
+                    if (i < entries.length)
+                      SizedBox(width: width, child: tile(context, i)),
+                ],
+              ),
             ),
-            itemCount: entries.length,
-            itemBuilder: tile,
           );
         },
       );
@@ -382,7 +387,7 @@ class _NameDialogState extends State<_NameDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('取消'),
       ),
-      TextButton(onPressed: _submit, child: const Text('保存')),
+      FilledButton(onPressed: _submit, child: const Text('保存')),
     ],
   );
 }
@@ -465,7 +470,6 @@ class _TextRow extends StatelessWidget {
     final e = entry;
     final secondary = [
       if (e.author.isNotEmpty) e.author,
-      if (e.tags.isNotEmpty) e.tags.join(' · '),
       if (e.profiles.isNotEmpty) _platforms(e),
       if (e.masterpiece.isNotEmpty) '《${e.masterpiece}》',
       if (e.description.isNotEmpty)
@@ -507,19 +511,7 @@ class _TextRow extends StatelessWidget {
                       ),
                     ),
                   if (e.status != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Text(
-                        e.status!.label,
-                        style: TextStyle(
-                          color: active ? Warm.accent : Warm.muted,
-                          fontWeight: active
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
+                    ArchivePill(e.status!.label, active: active),
                   const Icon(
                     Icons.chevron_right_rounded,
                     color: Warm.muted,
@@ -527,6 +519,11 @@ class _TextRow extends StatelessWidget {
                   ),
                 ],
               ),
+              if (e.tags.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 3),
+                  child: TagList(e.tags),
+                ),
               for (final value in secondary)
                 Padding(
                   padding: const EdgeInsets.only(top: 5),
@@ -577,7 +574,8 @@ class _ArtistCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
+            AspectRatio(
+              aspectRatio: 1 / 1.12,
               child: entry.image.isEmpty
                   ? placeholder
                   : Image.file(
@@ -605,8 +603,8 @@ class _ArtistCard extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  if (entry.profiles.isNotEmpty)
+                  if (entry.profiles.isNotEmpty) ...[
+                    const SizedBox(height: 4),
                     Text(
                       _platforms(entry),
                       maxLines: 1,
@@ -616,11 +614,12 @@ class _ArtistCard extends StatelessWidget {
                         height: 1.4,
                         color: Warm.muted,
                       ),
-                    )
-                  else
-                    SizedBox(
-                      height: MediaQuery.textScalerOf(context).scale(13) * 1.4,
                     ),
+                  ],
+                  if (entry.tags.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    TagList(entry.tags),
+                  ],
                 ],
               ),
             ),

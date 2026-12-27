@@ -48,15 +48,20 @@ class _TagPickerState extends State<TagPicker> {
         if (widget.selected.isNotEmpty)
           Wrap(
             spacing: 8,
+            runSpacing: 4,
             children: [
               for (final tag in widget.selected)
                 InputChip(
                   key: ValueKey(tag),
-                  label: Text(tag),
+                  label: Text(
+                    tag,
+                    softWrap: true,
+                    overflow: TextOverflow.visible,
+                  ),
                   shape: const StadiumBorder(),
                   side: BorderSide.none,
                   backgroundColor: Warm.tint,
-                  labelStyle: const TextStyle(color: Warm.ink),
+                  labelStyle: const TextStyle(color: Warm.ink, fontSize: 13),
                   deleteButtonTooltipMessage: '移除 $tag',
                   deleteIcon: const Icon(Icons.close_rounded, size: 17),
                   deleteIconColor: const Color(0xffaba5a2),
@@ -124,7 +129,11 @@ class _TagPickerState extends State<TagPicker> {
                               shape: const StadiumBorder(),
                               side: const BorderSide(color: Warm.line),
                               backgroundColor: Warm.surface,
-                              label: Text(tag),
+                              label: Text(
+                                tag,
+                                softWrap: true,
+                                overflow: TextOverflow.visible,
+                              ),
                               onPressed: () => _add(tag),
                             ),
                         ],

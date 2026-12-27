@@ -7,6 +7,7 @@ abstract final class Warm {
   static const Color ink = Color(0xFF462F29);
   static const Color muted = Color(0xFF866B60);
   static const Color accent = Color(0xFFB44D32);
+  static const Color onTint = Color(0xFFA8462D);
   static const Color tint = Color(0xFFFCE5D7);
   static const Color line = Color(0xFFEFDFD2);
   static const Color danger = Color(0xFFB73834);
@@ -117,5 +118,43 @@ ThemeData archiveTheme() {
       backgroundColor: Warm.bg,
       modalBackgroundColor: Warm.bg,
     ),
+  );
+}
+
+class ArchivePill extends StatelessWidget {
+  const ArchivePill(this.text, {super.key, this.active = false});
+  final String text;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: active ? Warm.tint : const Color(0xFFF5E9DF),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          height: 1.35,
+          color: active ? Warm.onTint : const Color(0xFF785443),
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
+}
+
+class TagList extends StatelessWidget {
+  const TagList(this.tags, {super.key});
+  final List<String> tags;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [for (final tag in tags) ArchivePill(tag)],
   );
 }

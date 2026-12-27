@@ -199,7 +199,7 @@ class _Category extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _glyph(kind, (height * .44).clamp(36.0, 50.0)),
+                categoryGlyph(kind, (height * .44).clamp(36.0, 50.0)),
                 SizedBox(height: compact ? 4 : 8),
                 Text(
                   kind.label,
@@ -243,7 +243,7 @@ class _InProgress extends StatelessWidget {
           ),
           child: Row(
             children: [
-              _glyph(entry.kind, 36),
+              categoryGlyph(entry.kind, 36),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -314,7 +314,7 @@ class _EmptyProgress extends StatelessWidget {
   }
 }
 
-Widget _glyph(Kind kind, double size) =>
+Widget categoryGlyph(Kind kind, double size) =>
     CustomPaint(size: Size.square(size), painter: _CategoryArt(kind));
 
 const _coral = Color(0xFFDE6845);

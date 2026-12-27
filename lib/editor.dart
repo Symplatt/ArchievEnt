@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'home.dart' show categoryGlyph;
 import 'model.dart';
 import 'store.dart';
 import 'tag_picker.dart';
@@ -133,6 +134,7 @@ class _EditorPageState extends State<EditorPage> {
       canPop: !_busy,
       child: Scaffold(
         appBar: AppBar(
+          actionsPadding: const EdgeInsets.only(right: Warm.page),
           title: Text(
             '$action${_kind.label}',
             maxLines: 1,
@@ -148,9 +150,12 @@ class _EditorPageState extends State<EditorPage> {
                 ),
               )
             else
-              TextButton(
+              FilledButton(
                 onPressed: _save,
-                style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(72, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
                 child: const Text(
                   '保存',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
@@ -167,29 +172,11 @@ class _EditorPageState extends State<EditorPage> {
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               child: Form(
                 key: _form,
-                autovalidateMode: AutovalidateMode.onUnfocus,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 20,
+                  spacing: 24,
                   children: [
-                    TextFormField(
-                      initialValue: _name,
-                      decoration: InputDecoration(
-                        labelText: '${_kind.nameLabel}（必填）',
-                      ),
-                      textInputAction: TextInputAction.next,
-                      onChanged: (s) => _name = s,
-                      validator: (s) => (s ?? '').trim().isEmpty
-                          ? '请填写${_kind.nameLabel}'
-                          : null,
-                    ),
-                    if (_kind.hasAuthor)
-                      TextFormField(
-                        initialValue: _author,
-                        decoration: const InputDecoration(labelText: '作者'),
-                        textInputAction: TextInputAction.next,
-                        onChanged: (s) => _author = s,
-                      ),
+                    _identity(),
                     if (_kind.isCreator) ...[
                       _section(
                         '标签',
@@ -201,46 +188,54 @@ class _EditorPageState extends State<EditorPage> {
                       ),
                       _platforms(),
                     ],
-                    TextFormField(
-                      initialValue: _description,
-                      decoration: const InputDecoration(
-                        labelText: '简介',
-                        alignLabelWithHint: true,
+                    _section(
+                      '简介',
+                      TextFormField(
+                        initialValue: _description,
+                        decoration: InputDecoration(
+                          hintText: _kind.isCreator ? '填写创作者简介' : '填写作品简介',
+                        ),
+                        minLines: 3,
+                        maxLines: null,
+                        onChanged: (s) => _description = s,
                       ),
-                      minLines: 4,
-                      maxLines: null,
-                      onChanged: (s) => _description = s,
                     ),
                     if (_kind.isWork) _section('状态', _statusButtons()),
                     if (_kind.hasChannel)
-                      TextFormField(
-                        initialValue: _channel,
-                        decoration: InputDecoration(
-                          labelText: _kind.channelLabel,
-                          hintText: '平台名称或网址',
+                      _section(
+                        _kind.channelLabel,
+                        TextFormField(
+                          initialValue: _channel,
+                          decoration: const InputDecoration(
+                            hintText: '平台名称或网址',
+                          ),
+                          onChanged: (s) => _channel = s,
                         ),
-                        onChanged: (s) => _channel = s,
                       ),
                     if (_kind.isCreator) ...[
-                      TextFormField(
-                        initialValue: _progress,
-                        decoration: const InputDecoration(
-                          labelText: '观看进度',
-                          alignLabelWithHint: true,
-                        ),
-                        minLines: 1,
-                        maxLines: null,
-                        maxLength: 100,
-                        onChanged: (s) => _progress = s,
-                      ),
-                      if (_kind.hasImage)
-                        _section('代表作', _imagePicker())
-                      else
+                      _section(
+                        '观看进度',
                         TextFormField(
-                          initialValue: _masterpiece,
-                          decoration: const InputDecoration(labelText: '代表作名称'),
-                          onChanged: (s) => _masterpiece = s,
+                          initialValue: _progress,
+                          decoration: const InputDecoration(hintText: '记录当前进度'),
+                          minLines: 1,
+                          maxLines: null,
+                          maxLength: 100,
+                          onChanged: (s) => _progress = s,
                         ),
+                      ),
+                      _section(
+                        '代表作',
+                        _kind.hasImage
+                            ? _imagePicker()
+                            : TextFormField(
+                                initialValue: _masterpiece,
+                                decoration: const InputDecoration(
+                                  hintText: '作品名称',
+                                ),
+                                onChanged: (s) => _masterpiece = s,
+                              ),
+                      ),
                     ],
                   ],
                 ),
@@ -252,7 +247,64 @@ class _EditorPageState extends State<EditorPage> {
     );
   }
 
-  Widget _section(String title, Widget child, {Widget? action}) {
+  Widget _identity() {
+    final label = _kind.isWork ? '${_kind.label}名称' : _kind.nameLabel;
+    const line = UnderlineInputBorder(borderSide: BorderSide(color: Warm.line));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextFormField(
+          autofocus: widget.initial == null,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          initialValue: _name,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+          decoration: InputDecoration(
+            filled: false,
+            labelText: '$label（必填）',
+            labelStyle: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w500,
+            ),
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            hintText: '输入${_kind.nameLabel}',
+            hintStyle: const TextStyle(
+              fontSize: 22,
+              color: Warm.muted,
+              fontWeight: FontWeight.w600,
+            ),
+            contentPadding: const EdgeInsets.only(top: 8, bottom: 12),
+            enabledBorder: line,
+            border: line,
+            focusedBorder: line.copyWith(
+              borderSide: const BorderSide(color: Warm.accent, width: 2),
+            ),
+            suffixIcon: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: categoryGlyph(_kind, 44),
+            ),
+          ),
+          textInputAction: TextInputAction.next,
+          onChanged: (s) => _name = s,
+          validator: (s) =>
+              (s ?? '').trim().isEmpty ? '请填写${_kind.nameLabel}' : null,
+        ),
+        if (_kind.hasAuthor) ...[
+          const SizedBox(height: 16),
+          TextFormField(
+            initialValue: _author,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.person_outline_rounded, size: 21),
+              labelText: '作者',
+            ),
+            textInputAction: TextInputAction.next,
+            onChanged: (s) => _author = s,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _section(String title, Widget? child, {Widget? action}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -263,15 +315,15 @@ class _EditorPageState extends State<EditorPage> {
               child: Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
             ?action,
           ],
         ),
-        child,
+        ?child,
       ],
     );
   }
@@ -302,10 +354,10 @@ class _EditorPageState extends State<EditorPage> {
                     style: FilledButton.styleFrom(
                       padding: EdgeInsets.zero,
                       backgroundColor: _status == value
-                          ? Warm.accent
+                          ? Warm.tint
                           : Warm.surface,
                       foregroundColor: _status == value
-                          ? Warm.surface
+                          ? Warm.onTint
                           : Warm.ink,
                       side: BorderSide(
                         color: _status == value ? Warm.accent : Warm.line,
@@ -329,9 +381,7 @@ class _EditorPageState extends State<EditorPage> {
       label: const Text('添加平台'),
       style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
     );
-    if (_profiles.isEmpty) {
-      return Align(alignment: Alignment.centerLeft, child: add);
-    }
+    if (_profiles.isEmpty) return _section('平台', null, action: add);
     return _section(
       '平台',
       action: add,
@@ -372,6 +422,7 @@ class _EditorPageState extends State<EditorPage> {
                     ),
                     TextFormField(
                       initialValue: draft.url,
+                      autovalidateMode: AutovalidateMode.onUnfocus,
                       decoration: const InputDecoration(
                         labelText: '个人主页链接',
                         hintText: 'https://',

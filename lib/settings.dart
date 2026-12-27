@@ -106,7 +106,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   _option(
                     Icons.sell_outlined,
                     '标签一览',
-                    '管理三类创作者共用的标签',
+                    '搜索和管理三类创作者共用的标签',
                     () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
@@ -145,7 +145,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 28),
                 const Center(
                   child: Text(
-                    'ArchievEnt  1.0.0',
+                    'ArchievEnt  1.0.1',
                     style: TextStyle(color: Warm.muted, fontSize: 13),
                   ),
                 ),
@@ -224,14 +224,36 @@ class _SettingsPageState extends State<SettingsPage> {
   );
 }
 
-class _Tags extends StatelessWidget {
+class _Tags extends StatefulWidget {
   const _Tags({required this.store});
   final ArchiveStore store;
-  Future<void> _delete(BuildContext context, String tag) async {
+
+  @override
+  State<_Tags> createState() => _TagsState();
+}
+
+class _TagsState extends State<_Tags> {
+  final _search = TextEditingController();
+  final _scroll = ScrollController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _filter(String value) {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _query = value);
+  }
+
+  Future<void> _delete(String tag) async {
     try {
-      await store.removeTag(tag);
+      await widget.store.removeTag(tag);
     } catch (_) {
-      if (context.mounted) notice(context, '未能删除标签，请重试');
+      if (mounted) notice(context, '未能删除标签，请重试');
     }
   }
 
@@ -240,54 +262,115 @@ class _Tags extends StatelessWidget {
     appBar: AppBar(title: const Text('标签一览')),
     body: SafeArea(
       top: false,
-      child: ListenableBuilder(
-        listenable: store,
-        builder: (_, _) {
-          final tags = store.tags;
-          if (tags.isEmpty) {
-            return const Center(
-              child: Text(
-                '暂无标签',
-                style: TextStyle(color: Warm.muted, fontSize: 16),
-              ),
-            );
-          }
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(Warm.page, 12, Warm.page, 24),
-            itemCount: tags.length + 1,
-            separatorBuilder: (_, i) =>
-                i == 0 ? const SizedBox(height: 12) : const Divider(),
-            itemBuilder: (_, i) {
-              if (i == 0) {
-                return const Text(
-                  '删除后，所有创作者档案都会移除该标签。',
-                  style: TextStyle(color: Warm.muted, height: 1.5),
-                );
-              }
-              final tag = tags[i - 1];
-              return Padding(
-                key: ValueKey(tag),
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(tag, style: const TextStyle(fontSize: 16)),
-                    ),
-                    IconButton(
-                      tooltip: '删除 $tag',
-                      onPressed: () => _delete(context, tag),
-                      icon: const Icon(
-                        Icons.delete_outline_rounded,
-                        color: Warm.danger,
-                        size: 22,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Warm.page),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 8),
+            TextField(
+              controller: _search,
+              textInputAction: TextInputAction.search,
+              onChanged: _filter,
+              decoration: InputDecoration(
+                hintText: '搜索标签',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: '清空搜索',
+                        onPressed: () {
+                          _search.clear();
+                          _filter('');
+                        },
+                        icon: const Icon(Icons.close_rounded),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
+              ),
+            ),
+            Expanded(
+              child: ListenableBuilder(
+                listenable: widget.store,
+                builder: (_, _) {
+                  final all = widget.store.tags;
+                  final keyword = _query.trim().toLowerCase();
+                  final tags = keyword.isEmpty
+                      ? all
+                      : all
+                            .where((tag) => tag.toLowerCase().contains(keyword))
+                            .toList();
+                  if (tags.isEmpty) {
+                    return Center(
+                      child: Text(
+                        all.isEmpty ? '暂无标签' : '没有匹配的标签',
+                        style: const TextStyle(color: Warm.muted, fontSize: 16),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    controller: _scroll,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.only(top: 18, bottom: 24),
+                    itemCount: tags.length + 1,
+                    separatorBuilder: (_, i) =>
+                        i == 0 ? const SizedBox(height: 8) : const Divider(),
+                    itemBuilder: (_, i) {
+                      if (i == 0) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 6,
+                          children: [
+                            Text(
+                              keyword.isEmpty
+                                  ? '全部标签（${all.length}）'
+                                  : '搜索结果（${tags.length}）',
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const Text(
+                              '删除后，所有创作者档案都会移除该标签。',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Warm.muted,
+                                height: 1.5,
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+                      final tag = tags[i - 1];
+                      return Padding(
+                        key: ValueKey(tag),
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: ArchivePill(tag),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '删除 $tag',
+                              onPressed: () => _delete(tag),
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                color: Warm.danger,
+                                size: 22,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
