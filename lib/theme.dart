@@ -16,7 +16,7 @@ abstract final class Warm {
   static const double page = 20;
   static const double inset = 16;
   static const cardShape = RoundedRectangleBorder(
-    side: BorderSide(color: Color(0xFFDDBDA5), width: 1),
+    side: BorderSide(color: Warm.line, width: 1),
     borderRadius: BorderRadius.all(Radius.circular(18)),
   );
 }

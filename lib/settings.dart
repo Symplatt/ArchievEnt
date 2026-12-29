@@ -145,7 +145,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 28),
                 const Center(
                   child: Text(
-                    'ArchievEnt  1.1.0',
+                    'ArchievEnt  1.1.1',
                     style: TextStyle(color: Warm.muted, fontSize: 13),
                   ),
                 ),

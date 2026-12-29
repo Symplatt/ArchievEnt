@@ -603,11 +603,19 @@ class _TextRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = entry;
     final secondary = [
-      if (e.author.isNotEmpty)
-        (e.author, e.kind == Kind.novel ? Warm.novelAuthor : Warm.muted),
-      if (e.masterpiece.isNotEmpty) ('《${e.masterpiece}》', Warm.muted),
-      if (e.description.isNotEmpty)
-        (e.description.replaceAll(RegExp(r'[\r\n]+'), ' '), Warm.muted),
+      if (e.kind.hasAuthor)
+        (
+          e.author,
+          '作者待填写',
+          e.kind == Kind.novel ? Warm.novelAuthor : Warm.muted,
+        ),
+      if (e.kind == Kind.fanfic)
+        (
+          e.masterpiece.trim().isEmpty ? '' : '《${e.masterpiece}》',
+          '代表作待填写',
+          Warm.muted,
+        ),
+      (e.description.replaceAll(RegExp(r'[\r\n]+'), ' '), '简介待填写', Warm.muted),
     ];
     final active = e.status == Watch.watching;
     return InkWell(
@@ -626,7 +634,7 @@ class _TextRow extends StatelessWidget {
                 Expanded(
                   child: Text(
                     e.name,
-                    maxLines: 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 17,
@@ -645,19 +653,30 @@ class _TextRow extends StatelessWidget {
                 ),
               ],
             ),
-            if (e.tags.isNotEmpty)
+            if (e.kind == Kind.fanfic)
               Padding(
                 padding: const EdgeInsets.only(top: 8, bottom: 3),
-                child: TagList(e.tags),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: e.tags.isEmpty
+                      ? const Opacity(opacity: .72, child: ArchivePill('标签待填写'))
+                      : TagList(e.tags),
+                ),
               ),
-            for (final (value, color) in secondary)
+            for (final (value, placeholder, color) in secondary)
               Padding(
                 padding: const EdgeInsets.only(top: 5),
                 child: Text(
-                  value,
+                  value.trim().isEmpty ? placeholder : value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: color, height: 1.45, fontSize: 14),
+                  style: TextStyle(
+                    color: value.trim().isEmpty
+                        ? const Color(0xFF9A867B)
+                        : color,
+                    height: 1.45,
+                    fontSize: 14,
+                  ),
                 ),
               ),
           ],
