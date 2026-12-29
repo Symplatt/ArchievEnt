@@ -6,6 +6,7 @@ abstract final class Warm {
   static const Color surface = Color(0xFFFFFDFA);
   static const Color ink = Color(0xFF462F29);
   static const Color muted = Color(0xFF866B60);
+  static const Color novelAuthor = Color(0xFF946952);
   static const Color accent = Color(0xFFB44D32);
   static const Color onTint = Color(0xFFA8462D);
   static const Color tint = Color(0xFFFCE5D7);
@@ -14,6 +15,10 @@ abstract final class Warm {
 
   static const double page = 20;
   static const double inset = 16;
+  static const cardShape = RoundedRectangleBorder(
+    side: BorderSide(color: Color(0xFFDDBDA5), width: 1),
+    borderRadius: BorderRadius.all(Radius.circular(18)),
+  );
 }
 
 ThemeData archiveTheme() {
@@ -122,9 +127,27 @@ ThemeData archiveTheme() {
 }
 
 class ArchivePill extends StatelessWidget {
-  const ArchivePill(this.text, {super.key, this.active = false});
+  const ArchivePill(
+    this.text, {
+    super.key,
+    this.active = false,
+    this.compact = false,
+  });
   final String text;
   final bool active;
+  final bool compact;
+  static const _compactPadding = EdgeInsets.symmetric(
+    horizontal: 7,
+    vertical: 3,
+  );
+
+  static TextStyle _style({required bool compact, bool active = false}) =>
+      TextStyle(
+        fontSize: compact ? 11 : 12,
+        height: 1.35,
+        color: active ? Warm.onTint : const Color(0xFF785443),
+        fontWeight: FontWeight.normal,
+      );
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -133,28 +156,69 @@ class ArchivePill extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
     ),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: compact
+          ? _compactPadding
+          : const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       child: Text(
         text,
-        style: TextStyle(
-          fontSize: 12,
-          height: 1.35,
-          color: active ? Warm.onTint : const Color(0xFF785443),
-          fontWeight: FontWeight.w600,
-        ),
+        style: _style(compact: compact, active: active),
+        maxLines: compact ? 1 : null,
+        overflow: compact ? TextOverflow.ellipsis : null,
       ),
     ),
   );
 }
 
 class TagList extends StatelessWidget {
-  const TagList(this.tags, {super.key});
+  const TagList(this.tags, {super.key, this.compact = false});
   final List<String> tags;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 6,
-    runSpacing: 6,
-    children: [for (final tag in tags) ArchivePill(tag)],
-  );
+  Widget build(BuildContext context) {
+    if (tags.isEmpty) return const SizedBox.shrink();
+    if (compact) return LayoutBuilder(builder: _compactTags);
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [for (final tag in tags) ArchivePill(tag)],
+    );
+  }
+
+  Widget _compactTags(BuildContext context, BoxConstraints bounds) {
+    const gap = 4.0;
+    var style = DefaultTextStyle.of(context).style
+        .merge(ArchivePill._style(compact: true));
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.copyWith(fontWeight: FontWeight.bold);
+    }
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 1,
+    );
+    final visible = <Widget>[];
+    var lines = 1;
+    var used = 0.0;
+    for (final tag in tags) {
+      painter.text = TextSpan(text: tag, style: style);
+      painter.layout();
+      // 按同一宽度测量和排版，整枚保留标签，避免第四行露出一部分。
+      final width =
+          (painter.width.ceilToDouble() +
+                  ArchivePill._compactPadding.horizontal)
+              .clamp(0.0, bounds.maxWidth);
+      if (used + width > bounds.maxWidth) {
+        if (++lines > 3) break;
+        used = 0;
+      }
+      visible.add(
+        SizedBox(width: width, child: ArchivePill(tag, compact: true)),
+      );
+      used += width + gap;
+    }
+    painter.dispose();
+    return Wrap(spacing: gap, runSpacing: gap, children: visible);
+  }
 }

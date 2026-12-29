@@ -26,7 +26,8 @@ class MainActivity : FlutterActivity() {
                         "load" -> runIo(call, result) { archive.load() }
                         "write" -> runIo(call, result) {
                             archive.write(call.argument<String>("changes")!!, call.argument("tags"),
-                                call.argument<List<String>>("remove")!!, call.argument<List<String>>("obsolete")!!)
+                                call.argument<List<String>>("remove")!!, call.argument<List<String>>("obsolete")!!,
+                                call.argument<String>("lastWatch"))
                             null
                         }
                         "openLink" -> {

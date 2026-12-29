@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'home.dart' show categoryGlyph;
 import 'model.dart';
 import 'store.dart';
+import 'swipe.dart';
 import 'tag_picker.dart';
 import 'theme.dart';
 
@@ -52,7 +53,7 @@ class _EditorPageState extends State<EditorPage> {
   late String _name = _initial.name;
   late String _author = _initial.author;
   late String _description = _initial.description;
-  late Watch _status = _initial.status ?? Watch.later;
+  late Watch _status = _initial.status ?? widget.store.lastWatch;
   late String _channel = _initial.channel;
   late List<String> _tags = _initial.tags;
   late final _profiles = _initial.profiles.map(_ProfileDraft.new).toList();
@@ -364,7 +365,10 @@ class _EditorPageState extends State<EditorPage> {
                       ),
                     ),
                     onPressed: () => setState(() => _status = value),
-                    child: Text(value.label),
+                    child: Text(
+                      value.label,
+                      style: const TextStyle(fontWeight: FontWeight.normal),
+                    ),
                   ),
                 ),
               ),
@@ -504,4 +508,105 @@ class _EditorPageState extends State<EditorPage> {
       ),
     );
   }
+}
+
+typedef NameEdit = ({String name, String note});
+
+Future<void> renameGame(
+  BuildContext context,
+  ArchiveStore store,
+  Entry game, {
+  Story? story,
+}) async {
+  final initial = (name: story?.name ?? game.name, note: story?.note ?? '');
+  final result = await showDialog<NameEdit>(
+    context: context,
+    builder: (_) => NameDialog(
+      title: story == null ? '修改游戏名' : '编辑剧情',
+      label: story == null ? '游戏名称' : '剧情名称',
+      initial: initial.name,
+      note: story?.note,
+    ),
+  );
+  if (result == null || result == initial || !context.mounted) return;
+  try {
+    if (story == null) {
+      await store.renameGame(game.id, result.name);
+    } else {
+      await store.editStory(game.id, story.id, result.name, result.note);
+    }
+  } catch (_) {
+    if (context.mounted) notice(context, '未能保存更改，请重试');
+  }
+}
+
+class NameDialog extends StatefulWidget {
+  const NameDialog({
+    super.key,
+    required this.title,
+    required this.label,
+    this.initial = '',
+    this.note,
+  });
+  final String title, label, initial;
+  final String? note;
+  @override
+  State<NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<NameDialog> {
+  late String _value = widget.initial;
+  late String _note = widget.note ?? '';
+  bool _error = false;
+  void _submit() {
+    if (_value.trim().isEmpty) {
+      setState(() => _error = true);
+      return;
+    }
+    Navigator.pop<NameEdit>(context, (name: _value.trim(), note: _note.trim()));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: Text(widget.title),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: [
+        TextFormField(
+          autofocus: true,
+          initialValue: widget.initial,
+          decoration: InputDecoration(
+            hintText: widget.label,
+            errorText: _error ? '请填写${widget.label}' : null,
+          ),
+          onChanged: (s) {
+            _value = s;
+            if (_error) setState(() => _error = false);
+          },
+          textInputAction: widget.note == null
+              ? TextInputAction.done
+              : TextInputAction.next,
+          onFieldSubmitted: widget.note == null ? (_) => _submit() : null,
+        ),
+        if (widget.note != null)
+          TextFormField(
+            initialValue: widget.note,
+            decoration: const InputDecoration(hintText: '备注（选填）'),
+            minLines: 2,
+            maxLines: 5,
+            textInputAction: TextInputAction.newline,
+            onChanged: (s) => _note = s,
+          ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('保存')),
+    ],
+  );
 }

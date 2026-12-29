@@ -101,11 +101,14 @@ class Profile {
 }
 
 class Story {
-  const Story(this.id, this.name);
-  final String id, name;
-  Json toJson() => {'id': id, 'name': name};
-  factory Story.fromJson(Json data) =>
-      Story(data['id'] as String, data['name'] as String);
+  const Story(this.id, this.name, {this.note = ''});
+  final String id, name, note;
+  Json toJson() => {'id': id, 'name': name, if (note.isNotEmpty) 'note': note};
+  factory Story.fromJson(Json data) => Story(
+    data['id'] as String,
+    data['name'] as String,
+    note: data['note'] as String? ?? '',
+  );
 }
 
 class Entry {
@@ -268,7 +271,8 @@ class Entry {
 }
 
 class ArchiveData {
-  const ArchiveData(this.entries, this.tags);
+  const ArchiveData(this.entries, this.tags, {this.lastWatch});
+  final Watch? lastWatch;
   final List<Entry> entries;
   final List<String> tags;
   Iterable<String> get images =>
@@ -291,7 +295,13 @@ class ArchiveData {
     for (final e in entries) {
       _require(ids.add(e.id) && pool.containsAll(e.tags));
     }
-    return ArchiveData(entries, tags);
+    return ArchiveData(
+      entries,
+      tags,
+      lastWatch: data.containsKey('lastWatch')
+          ? Watch.values.byName(data['lastWatch'] as String)
+          : null,
+    );
   }
 
   ArchiveData put(Entry entry) {
@@ -307,14 +317,22 @@ class ArchiveData {
     } else {
       updated[i] = value;
     }
-    return ArchiveData(updated, listEquals(tags, pool) ? tags : pool);
+    return ArchiveData(
+      updated,
+      listEquals(tags, pool) ? tags : pool,
+      lastWatch: value.status ?? lastWatch,
+    );
   }
 
-  ArchiveData withoutTag(String tag) => ArchiveData([
-    for (final e in entries)
-      if (e.tags.contains(tag))
-        e.copyWith(tags: e.tags.where((s) => s != tag).toList())
-      else
-        e,
-  ], tags.where((s) => s != tag).toList());
+  ArchiveData withoutTag(String tag) => ArchiveData(
+    [
+      for (final e in entries)
+        if (e.tags.contains(tag))
+          e.copyWith(tags: e.tags.where((s) => s != tag).toList())
+        else
+          e,
+    ],
+    tags.where((s) => s != tag).toList(),
+    lastWatch: lastWatch,
+  );
 }

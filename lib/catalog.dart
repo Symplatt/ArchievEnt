@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/material.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:lpinyin/lpinyin.dart';
 
 import 'detail.dart';
 import 'editor.dart';
@@ -9,16 +12,33 @@ import 'store.dart';
 import 'swipe.dart';
 import 'theme.dart';
 
+// 同一首字母下，英文标题在前，中文标题按拼音排列。
+String _gameSortKey(String name) {
+  final text = name.trim().toLowerCase();
+  if (text.isEmpty) return text;
+  if (!ChineseHelper.isChinese(text[0])) return '${text[0]}0$text';
+  try {
+    final pinyin = PinyinHelper.getPinyin(text);
+    if (pinyin.isNotEmpty) return '${pinyin[0]}1$pinyin';
+  } on PinyinException {
+    // 词典没有收录的生僻字保留原文排序。
+  }
+  return text;
+}
+
+enum _Sort {
+  name('按名称排序'),
+  added('按添加时间排序');
+
+  const _Sort(this.label);
+  final String label;
+}
+
 class CatalogPage extends StatefulWidget {
-  const CatalogPage({
-    super.key,
-    required this.store,
-    required this.kind,
-    this.collectionId,
-  });
+  const CatalogPage({super.key, required this.store, required this.kind});
   final ArchiveStore store;
   final Kind kind;
-  final String? collectionId;
+
   @override
   State<CatalogPage> createState() => _CatalogPageState();
 }
@@ -26,7 +46,14 @@ class CatalogPage extends StatefulWidget {
 class _CatalogPageState extends State<CatalogPage> {
   ArchiveStore get store => widget.store;
   Kind get kind => widget.kind;
-  String? get collection => widget.collectionId;
+  _Sort? _sort;
+  bool _descending = false;
+
+  void _selectSort(_Sort value) => _update(() {
+    _descending = value == _sort && !_descending;
+    _sort = value;
+  });
+
   bool _searching = false;
   String _query = '';
   Watch? _filter;
@@ -59,31 +86,26 @@ class _CatalogPageState extends State<CatalogPage> {
     }
   }
 
-  Future<void> _add({Entry? rename}) async {
+  Future<void> _add({String? gameId}) async {
     if (kind != Kind.collection) {
       _open(EditorPage(store: store, kind: kind));
       return;
     }
-    final id = collection;
-    final name = await showDialog<String>(
+    final result = await showDialog<NameEdit>(
       context: context,
-      builder: (_) => _NameDialog(
-        title: rename != null
-            ? '重命名合集'
-            : id == null
-            ? '新建合集'
-            : '新增剧情',
-        label: id == null ? '游戏名称' : '剧情名称',
-        initial: rename?.name ?? '',
+      builder: (_) => NameDialog(
+        title: gameId == null ? '新建合集' : '新增剧情',
+        label: gameId == null ? '游戏名称' : '剧情名称',
+        note: gameId == null ? null : '',
       ),
     );
-    if (!mounted || name == null) return;
-    if (rename != null) {
-      await _persist(store.renameCollection(rename.id, name));
-    } else if (id != null) {
-      await _persist(store.addStory(id, name));
+    if (!mounted || result == null) return;
+    if (gameId != null) {
+      await _persist(store.addStory(gameId, result.name, note: result.note));
     } else {
-      await _persist(store.save(Entry(id: newId(), kind: kind, name: name)));
+      await _persist(
+        store.save(Entry(id: newId(), kind: kind, name: result.name)),
+      );
     }
   }
 
@@ -92,8 +114,12 @@ class _CatalogPageState extends State<CatalogPage> {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final group = collection == null ? null : store.find(collection!);
-        final title = group?.name ?? kind.label;
+        final actionStyle = IconButton.styleFrom(
+          foregroundColor: Warm.accent,
+          fixedSize: const Size.square(48),
+          padding: EdgeInsets.zero,
+          iconSize: 26,
+        );
         return PopScope(
           canPop: !_searching,
           onPopInvokedWithResult: (popped, _) {
@@ -101,9 +127,52 @@ class _CatalogPageState extends State<CatalogPage> {
           },
           child: Scaffold(
             appBar: AppBar(
-              title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(kind.label, maxLines: 1),
+              ),
               actions: [
+                PopupMenuButton<_Sort>(
+                  tooltip: '排序',
+                  style: actionStyle,
+                  icon: const Icon(Icons.sort_rounded),
+                  position: PopupMenuPosition.under,
+                  color: Warm.surface,
+                  elevation: 2,
+                  shadowColor: const Color(0x38866B60),
+                  shape: const RoundedRectangleBorder(
+                    side: BorderSide(color: Warm.line),
+                    borderRadius: BorderRadius.all(Radius.circular(14)),
+                  ),
+                  onSelected: _selectSort,
+                  itemBuilder: (_) => [
+                    for (final option in _Sort.values)
+                      PopupMenuItem(
+                        value: option,
+                        child: Row(
+                          children: [
+                            Expanded(child: Text(option.label)),
+                            const SizedBox(width: 12),
+                            SizedBox.square(
+                              dimension: 20,
+                              child: _sort == option
+                                  ? Icon(
+                                      _descending
+                                          ? Icons.arrow_downward_rounded
+                                          : Icons.arrow_upward_rounded,
+                                      semanticLabel: _descending ? '倒序' : '正序',
+                                      color: Warm.accent,
+                                      size: 20,
+                                    )
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
                 IconButton(
+                  style: actionStyle,
                   tooltip: _searching ? '关闭搜索' : '搜索',
                   onPressed: _toggleSearch,
                   icon: Icon(
@@ -111,17 +180,10 @@ class _CatalogPageState extends State<CatalogPage> {
                   ),
                 ),
                 IconButton(
-                  tooltip: group != null
-                      ? '新增剧情'
-                      : kind == Kind.collection
-                      ? '新建合集'
-                      : '新增',
+                  style: actionStyle,
+                  tooltip: kind == Kind.collection ? '新建合集' : '新增',
                   onPressed: () => _add(),
-                  icon: const Icon(
-                    Icons.add_rounded,
-                    size: 28,
-                    color: Warm.accent,
-                  ),
+                  icon: const Icon(Icons.add_rounded),
                 ),
               ],
             ),
@@ -141,7 +203,7 @@ class _CatalogPageState extends State<CatalogPage> {
                           onChanged: (text) => _update(() => _query = text),
                           decoration: InputDecoration(
                             hintText: kind == Kind.collection
-                                ? '搜索名称'
+                                ? '搜索游戏或剧情名称'
                                 : '搜索名称或简介',
                             prefixIcon: const Icon(Icons.search_rounded),
                           ),
@@ -153,9 +215,7 @@ class _CatalogPageState extends State<CatalogPage> {
                         onChanged: (f) => _update(() => _filter = f),
                       ),
                     const SizedBox(height: 12),
-                    Expanded(
-                      child: group == null ? _entries() : _stories(group),
-                    ),
+                    Expanded(child: _entries()),
                   ],
                 ),
               ),
@@ -193,203 +253,285 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 
   Widget _entries() {
-    final entries = store
-        .ofKind(kind)
-        .where(
-          (e) => e.matches(_query) && (_filter == null || e.status == _filter),
-        )
-        .toList();
-    if (entries.isEmpty) {
+    final query = _query.trim().toLowerCase();
+    final entries = store.ofKind(kind);
+    // 数据库和备份均以新到旧存储，编辑不改变原始位置。
+    final games = kind == Kind.game || kind == Kind.collection;
+    if (_sort == _Sort.name || (games && _sort == null)) {
+      final keys = {
+        for (final e in entries)
+          e.id: games ? _gameSortKey(e.name) : e.name.toLowerCase(),
+      };
+      mergeSort(
+        entries,
+        compare: (a, b) {
+          final order = keys[a.id]!.compareTo(keys[b.id]!);
+          return _descending ? -order : order;
+        },
+      );
+    }
+    final ordered = _sort == _Sort.added && !_descending
+        ? entries.reversed
+        : entries;
+    final visible = <Entry>[];
+    for (final entry in ordered) {
+      if (_filter != null && entry.status != _filter) continue;
+      if (entry.matches(query)) {
+        visible.add(entry);
+      } else if (kind == Kind.collection) {
+        final matches = entry.stories
+            .where((s) => s.name.toLowerCase().contains(query))
+            .toList();
+        if (matches.isNotEmpty) visible.add(entry.copyWith(stories: matches));
+      }
+    }
+    if (visible.isEmpty) {
       return _empty(
-        _query.trim().isNotEmpty || _filter != null,
+        query.isNotEmpty || _filter != null,
         kind == Kind.collection ? '还没有剧情合集' : '还没有${kind.label}档案',
         Icons.folder_open_rounded,
       );
     }
-    Widget tile(BuildContext context, int i) {
-      final e = entries[i];
-      void visit() => _open(
-        e.kind == Kind.collection
-            ? CatalogPage(store: store, kind: kind, collectionId: e.id)
-            : DetailPage(store: store, id: e.id),
-      );
-      return SwipeDelete(
-        key: ValueKey(e.id),
-        radius: kind.hasImage ? 18 : 0,
-        onDelete: () => store.remove(e.id),
-        child: kind.hasImage
-            ? _ArtistCard(store: store, entry: e, open: visit)
-            : _TextRow(
-                entry: e,
-                open: visit,
-                rename: () => _add(rename: e),
-              ),
-      );
-    }
-
-    if (kind.hasImage) {
-      return LayoutBuilder(
-        builder: (context, c) {
-          final width = (c.maxWidth - 12) / 2;
-          // 同一行按较高的卡片排版，标签换行时保持图片与姓名对齐。
-          return ListView.separated(
-            controller: _scroll,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.only(bottom: 24),
-            itemCount: (entries.length + 1) ~/ 2,
-            separatorBuilder: (_, _) => const SizedBox(height: 16),
-            itemBuilder: (context, row) => IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
-                children: [
-                  for (final i in [row * 2, row * 2 + 1])
-                    if (i < entries.length)
-                      SizedBox(width: width, child: tile(context, i)),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    }
-    return ListView.separated(
+    return CustomScrollView(
       controller: _scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.only(bottom: 24),
-      itemBuilder: tile,
-      separatorBuilder: (_, _) => const Divider(),
-      itemCount: entries.length,
+      slivers: [
+        if (kind == Kind.collection)
+          for (final game in visible) _gameCard(game)
+        else if (kind.isCreator)
+          ..._platformSections(visible)
+        else
+          _cards(visible),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      ],
     );
   }
 
-  Widget _stories(Entry entry) {
-    final query = _query.trim().toLowerCase();
-    final stories = entry.stories
-        .where((s) => s.name.toLowerCase().contains(query))
-        .toList();
-    if (stories.isEmpty) {
-      return _empty(query.isNotEmpty, '暂无待看剧情', Icons.checklist_rounded);
+  Iterable<Widget> _platformSections(List<Entry> entries) sync* {
+    final labels = <String, String>{};
+    final groups = <String, List<Entry>>{};
+    for (final entry in entries) {
+      final keys = <String>{};
+      for (final profile in entry.profiles) {
+        final name = profile.name.trim().isNotEmpty
+            ? profile.name.trim()
+            : Uri.tryParse(profile.url.trim())?.host ?? '';
+        if (name.isEmpty) continue;
+        final key = name.toLowerCase();
+        labels.putIfAbsent(key, () => name);
+        keys.add(key);
+      }
+      if (keys.isEmpty) keys.add('');
+      for (final key in keys) {
+        (groups[key] ??= []).add(entry);
+      }
     }
-    return ReorderableListView.builder(
-      scrollController: _scroll,
-      padding: const EdgeInsets.only(bottom: 24),
-      itemCount: stories.length,
-      buildDefaultDragHandles: false,
-      proxyDecorator: (child, _, _) => Material(
-        elevation: 5,
-        shadowColor: Warm.muted,
-        color: Warm.surface,
-        child: child,
-      ),
-      onReorderItem: (from, to) {
-        if (from == to) return;
-        _persist(
-          store.moveStory(
-            entry.id,
-            stories[from].id,
-            stories[to].id,
-            from < to,
+    final platforms = labels.keys.toList()..sort();
+    if (groups.containsKey('')) platforms.add('');
+    for (final key in platforms) {
+      yield SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 12),
+          child: Text(
+            labels[key] ?? '未填写平台',
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
           ),
-        );
-      },
-      itemBuilder: (context, i) {
-        final s = stories[i];
-        Future<void> remove() => store.removeStory(entry.id, s.id);
-        return ReorderableDelayedDragStartListener(
-          key: ValueKey(s.id),
-          index: i,
-          child: SwipeDelete(
-            onDelete: remove,
-            child: Material(
-              color: Warm.bg,
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Checkbox(
-                        value: false,
-                        semanticLabel: '看完并移除',
-                        onChanged: (_) => _persist(remove()),
-                      ),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 18),
-                          child: Text(
-                            s.name,
-                            style: const TextStyle(fontSize: 16, height: 1.5),
+        ),
+      );
+      yield _cards(groups[key]!);
+    }
+  }
+
+  Widget _cards(List<Entry> entries) {
+    Widget tile(BuildContext context, int index) {
+      final entry = entries[index];
+      void open() => _open(DetailPage(store: store, id: entry.id));
+      return SwipeDelete(
+        key: ValueKey(entry.id),
+        radius: 18,
+        onDelete: () => store.remove(entry.id),
+        child: Card(
+          shape: Warm.cardShape,
+          clipBehavior: Clip.antiAlias,
+          child: kind.hasImage
+              ? _ArtistCard(store: store, entry: entry, open: open)
+              : _TextRow(
+                  entry: entry,
+                  open: open,
+                  onRename: kind == Kind.game
+                      ? () => renameGame(context, store, entry)
+                      : null,
+                ),
+        ),
+      );
+    }
+
+    return SliverPadding(
+      padding: const EdgeInsets.only(bottom: 12),
+      sliver: kind.hasImage
+          ? SliverMasonryGrid.count(
+              crossAxisCount: 2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childCount: entries.length,
+              itemBuilder: tile,
+            )
+          : SliverList.separated(
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: tile,
+            ),
+    );
+  }
+
+  Widget _gameCard(Entry game) {
+    final stories = game.stories;
+    // 标题和剧情分别处理左滑，避免删除单条时误删整个合集。
+    return SliverPadding(
+      key: ValueKey(game.id),
+      padding: const EdgeInsets.only(bottom: 12),
+      sliver: DecoratedSliver(
+        decoration: const ShapeDecoration(
+          color: Warm.surface,
+          shape: Warm.cardShape,
+        ),
+        sliver: SliverPadding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Warm.inset,
+            vertical: 6,
+          ),
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              SliverToBoxAdapter(
+                child: SwipeDelete(
+                  onDelete: () => store.remove(game.id),
+                  child: Material(
+                    color: Warm.surface,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onLongPress: () => renameGame(context, store, game),
+                            child: Container(
+                              alignment: Alignment.centerLeft,
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: Text(
+                                game.name,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(
-                        width: 48,
-                        child: Icon(
-                          Icons.drag_handle_rounded,
-                          color: Warm.muted,
-                          semanticLabel: '长按拖动排序',
+                        IconButton(
+                          tooltip: '新增剧情',
+                          onPressed: () => _add(gameId: game.id),
+                          icon: const Icon(
+                            Icons.add_rounded,
+                            color: Warm.accent,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  const Divider(),
-                ],
+                ),
               ),
-            ),
+              SliverReorderableList(
+                itemCount: stories.length,
+                onReorderItem: (from, to) {
+                  if (from == to) return;
+                  _persist(
+                    store.moveStory(
+                      game.id,
+                      stories[from].id,
+                      stories[to].id,
+                      from < to,
+                    ),
+                  );
+                },
+                itemBuilder: (context, i) {
+                  final story = stories[i];
+                  return SwipeDelete(
+                    key: ValueKey(story.id),
+                    onDelete: () => store.removeStory(game.id, story.id),
+                    child: Material(
+                      color: Warm.surface,
+                      child: Column(
+                        children: [
+                          const Divider(color: Color(0xFFF7F0E9)),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  onLongPress: () => renameGame(
+                                    context,
+                                    store,
+                                    game,
+                                    story: story,
+                                  ),
+                                  child: Container(
+                                    alignment: Alignment.centerLeft,
+                                    constraints: const BoxConstraints(
+                                      minHeight: 48,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          story.name,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            height: 1.5,
+                                          ),
+                                        ),
+                                        if (story.note.isNotEmpty) ...[
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            story.note,
+                                            style: const TextStyle(
+                                              color: Color(0xFF917C70),
+                                              fontSize: 13,
+                                              height: 1.45,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              ReorderableDragStartListener(
+                                index: i,
+                                child: const SizedBox.square(
+                                  dimension: 48,
+                                  child: Icon(
+                                    Icons.drag_handle_rounded,
+                                    color: Warm.muted,
+                                    semanticLabel: '拖动排序',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
-}
-
-class _NameDialog extends StatefulWidget {
-  const _NameDialog({
-    required this.title,
-    required this.label,
-    required this.initial,
-  });
-  final String title, label, initial;
-  @override
-  State<_NameDialog> createState() => _NameDialogState();
-}
-
-class _NameDialogState extends State<_NameDialog> {
-  late String _value = widget.initial;
-  bool _error = false;
-  void _submit() {
-    if (_value.trim().isEmpty) {
-      setState(() => _error = true);
-      return;
-    }
-    Navigator.pop(context, _value.trim());
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text(widget.title),
-    content: TextFormField(
-      autofocus: true,
-      initialValue: widget.initial,
-      decoration: InputDecoration(
-        hintText: widget.label,
-        errorText: _error ? '请填写${widget.label}' : null,
-      ),
-      onChanged: (s) {
-        _value = s;
-        if (_error) setState(() => _error = false);
-      },
-      textInputAction: TextInputAction.done,
-      onFieldSubmitted: (_) => _submit(),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      FilledButton(onPressed: _submit, child: const Text('保存')),
-    ],
-  );
 }
 
 class _FilterBar extends StatelessWidget {
@@ -436,9 +578,7 @@ class _FilterBar extends StatelessWidget {
                             fontSize: 15,
                             height: 1.3,
                             color: option == value ? Warm.surface : Warm.muted,
-                            fontWeight: option == value
-                                ? FontWeight.w700
-                                : FontWeight.w500,
+                            fontWeight: FontWeight.normal,
                           ),
                         ),
                       ),
@@ -453,93 +593,74 @@ class _FilterBar extends StatelessWidget {
   }
 }
 
-String _platforms(Entry e) =>
-    e.profiles.map((p) => p.name.isEmpty ? p.url : p.name).join(' · ');
-
 class _TextRow extends StatelessWidget {
-  const _TextRow({
-    required this.entry,
-    required this.open,
-    required this.rename,
-  });
+  const _TextRow({required this.entry, required this.open, this.onRename});
+  final VoidCallback? onRename;
   final Entry entry;
-  final VoidCallback open, rename;
+  final VoidCallback open;
 
   @override
   Widget build(BuildContext context) {
     final e = entry;
     final secondary = [
-      if (e.author.isNotEmpty) e.author,
-      if (e.profiles.isNotEmpty) _platforms(e),
-      if (e.masterpiece.isNotEmpty) '《${e.masterpiece}》',
+      if (e.author.isNotEmpty)
+        (e.author, e.kind == Kind.novel ? Warm.novelAuthor : Warm.muted),
+      if (e.masterpiece.isNotEmpty) ('《${e.masterpiece}》', Warm.muted),
       if (e.description.isNotEmpty)
-        e.description.replaceAll(RegExp(r'[\r\n]+'), ' '),
+        (e.description.replaceAll(RegExp(r'[\r\n]+'), ' '), Warm.muted),
     ];
     final active = e.status == Watch.watching;
-    return Material(
-      color: Warm.bg,
-      child: InkWell(
-        onTap: open,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      e.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (e.kind == Kind.collection)
-                    IconButton(
-                      tooltip: '重命名合集',
-                      onPressed: rename,
-                      icon: const Icon(
-                        Icons.edit_outlined,
-                        size: 20,
-                        color: Warm.muted,
-                      ),
-                    ),
-                  if (e.status != null)
-                    ArchivePill(e.status!.label, active: active),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: Warm.muted,
-                    size: 20,
-                  ),
-                ],
-              ),
-              if (e.tags.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 3),
-                  child: TagList(e.tags),
-                ),
-              for (final value in secondary)
-                Padding(
-                  padding: const EdgeInsets.only(top: 5),
+    return InkWell(
+      onTap: open,
+      onLongPress: onRename,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Warm.inset,
+          vertical: 16,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
                   child: Text(
-                    value,
-                    maxLines: 1,
+                    e.name,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Warm.muted,
-                      height: 1.45,
-                      fontSize: 14,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
                     ),
                   ),
                 ),
-            ],
-          ),
+                const SizedBox(width: 8),
+                if (e.status != null)
+                  ArchivePill(e.status!.label, active: active),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Warm.muted,
+                  size: 20,
+                ),
+              ],
+            ),
+            if (e.tags.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 3),
+                child: TagList(e.tags),
+              ),
+            for (final (value, color) in secondary)
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: color, height: 1.45, fontSize: 14),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -567,64 +688,48 @@ class _ArtistCard extends StatelessWidget {
         ),
       ),
     );
-    return Material(
-      color: Warm.surface,
-      child: InkWell(
-        onTap: open,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AspectRatio(
-              aspectRatio: 1 / 1.12,
-              child: entry.image.isEmpty
-                  ? placeholder
-                  : Image.file(
-                      store.imageFile(entry.image),
-                      fit: BoxFit.cover,
-                      cacheWidth: 640,
-                      errorBuilder: (_, _, _) => placeholder,
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: Warm.inset,
-                vertical: 14,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    entry.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      height: 1.4,
-                      fontWeight: FontWeight.w700,
-                    ),
+    return InkWell(
+      onTap: open,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 1 / 1.12,
+            child: entry.image.isEmpty
+                ? placeholder
+                : Image.file(
+                    store.imageFile(entry.image),
+                    fit: BoxFit.cover,
+                    cacheWidth: 640,
+                    errorBuilder: (_, _, _) => placeholder,
                   ),
-                  if (entry.profiles.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      _platforms(entry),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: Warm.muted,
-                      ),
-                    ),
-                  ],
-                  if (entry.tags.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    TagList(entry.tags),
-                  ],
-                ],
-              ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Warm.inset,
+              vertical: 14,
             ),
-          ],
-        ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.4,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (entry.tags.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  TagList(entry.tags, compact: true),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

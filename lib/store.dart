@@ -12,7 +12,11 @@ class ArchiveStore extends ChangeNotifier {
   String _directory = '';
   bool _previous = false;
   bool get hasPrevious => _previous;
-  bool get hasData => _data.entries.isNotEmpty || _data.tags.isNotEmpty;
+  Watch get lastWatch => _data.lastWatch ?? Watch.later;
+  bool get hasData =>
+      _data.entries.isNotEmpty ||
+      _data.tags.isNotEmpty ||
+      _data.lastWatch != null;
   List<String> get tags => List.unmodifiable(_data.tags);
   List<Entry> get ongoing => _data.entries
       .where((e) => e.kind.isWork && e.status == Watch.watching)
@@ -31,7 +35,7 @@ class ArchiveStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  // 同时勾选多项、滑动删除时，下一次修改基于上次成功写入的结果。
+  // 连续调整剧情或滑动删除时，下一次修改基于上次成功写入的结果。
   Future<void> _pending = Future.value();
   Future<void> _change(ArchiveData Function(ArchiveData) change) {
     final op = _pending.then((_) async {
@@ -44,6 +48,8 @@ class ArchiveStore extends ChangeNotifier {
       }
       await _channel.invokeMethod<void>('write', {
         'changes': jsonEncode(updates),
+        if (next.lastWatch != _data.lastWatch)
+          'lastWatch': next.lastWatch?.name,
         'remove': old.keys.toList(),
         if (!identical(_data.tags, next.tags)) 'tags': next.tags,
         'obsolete': obsolete.toList(),
@@ -59,15 +65,27 @@ class ArchiveStore extends ChangeNotifier {
 
   Future<void> save(Entry entry) => _change((data) => data.put(entry));
   Future<void> remove(String id) => _change(
-    (data) =>
-        ArchiveData(data.entries.where((e) => e.id != id).toList(), data.tags),
+    (data) => ArchiveData(
+      data.entries.where((e) => e.id != id).toList(),
+      data.tags,
+      lastWatch: data.lastWatch,
+    ),
   );
   Future<void> removeTag(String tag) => _change((data) => data.withoutTag(tag));
 
-  Future<void> renameCollection(String id, String name) =>
-      _change((data) => data.put(_collection(id).copyWith(name: name)));
-  Future<void> addStory(String id, String name) =>
-      _stories(id, (list) => list.add(Story(newId(), name)));
+  Future<void> renameGame(String id, String name) => _change((data) {
+    final game = data.entries.firstWhere(
+      (e) => e.id == id && (e.kind == Kind.game || e.kind == Kind.collection),
+    );
+    return data.put(game.copyWith(name: name));
+  });
+  Future<void> editStory(String id, String key, String name, String note) =>
+      _stories(id, (list) {
+        final index = list.indexWhere((s) => s.id == key);
+        if (index >= 0) list[index] = Story(key, name, note: note);
+      });
+  Future<void> addStory(String id, String name, {String note = ''}) =>
+      _stories(id, (list) => list.add(Story(newId(), name, note: note)));
   Future<void> removeStory(String id, String key) =>
       _stories(id, (list) => list.removeWhere((s) => s.id == key));
   Future<void> moveStory(String id, String key, String target, bool after) =>

@@ -26,6 +26,12 @@ class DetailPage extends StatelessWidget {
             body: const Center(child: Text('档案不存在')),
           );
         }
+        void edit() => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) =>
+                EditorPage(store: store, kind: entry.kind, initial: entry),
+          ),
+        );
         return Scaffold(
           appBar: AppBar(
             title: Text(
@@ -34,19 +40,14 @@ class DetailPage extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
             actions: [
-              IconButton(
-                tooltip: '编辑',
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => EditorPage(
-                      store: store,
-                      kind: entry.kind,
-                      initial: entry,
-                    ),
-                  ),
+              if (entry.kind == Kind.game)
+                TextButton(onPressed: edit, child: const Text('编辑'))
+              else
+                IconButton(
+                  tooltip: '编辑',
+                  onPressed: edit,
+                  icon: const Icon(Icons.edit_outlined),
                 ),
-                icon: const Icon(Icons.edit_outlined),
-              ),
             ],
           ),
           body: SafeArea(
@@ -64,7 +65,7 @@ class DetailPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 24,
                     children: [
-                      _overview(entry),
+                      _overview(context, entry),
                       ?_facts(context, entry),
                       if (entry.description.isNotEmpty)
                         _section(
@@ -79,7 +80,10 @@ class DetailPage extends StatelessWidget {
                       if (entry.image.isNotEmpty)
                         _section(
                           '代表作',
-                          _Artwork(file: store.imageFile(entry.image)),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: _Artwork(file: store.imageFile(entry.image)),
+                          ),
                         ),
                     ],
                   ),
@@ -92,7 +96,15 @@ class DetailPage extends StatelessWidget {
     );
   }
 
-  Widget _overview(Entry entry) {
+  Widget _overview(BuildContext context, Entry entry) {
+    final title = Text(
+      entry.name,
+      style: const TextStyle(
+        fontSize: 28,
+        height: 1.32,
+        fontWeight: FontWeight.w700,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
@@ -105,14 +117,15 @@ class DetailPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 10,
                 children: [
-                  Text(
-                    entry.name,
-                    style: const TextStyle(
-                      fontSize: 28,
-                      height: 1.32,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  if (entry.kind == Kind.game)
+                    SelectionContainer.disabled(
+                      child: GestureDetector(
+                        onLongPress: () => renameGame(context, store, entry),
+                        child: title,
+                      ),
+                    )
+                  else
+                    title,
                   if (entry.status != null || entry.author.isNotEmpty)
                     Wrap(
                       spacing: 10,
@@ -278,7 +291,7 @@ class _Artwork extends StatelessWidget {
 
   final File file;
 
-  Widget _image(int maxSide) {
+  Widget _image(int maxSide, {Alignment alignment = Alignment.center}) {
     return Image(
       image: ResizeImage(
         FileImage(file),
@@ -287,6 +300,7 @@ class _Artwork extends StatelessWidget {
         policy: ResizeImagePolicy.fit,
       ),
       fit: BoxFit.contain,
+      alignment: alignment,
       semanticLabel: '代表作图片',
       errorBuilder: (_, _, _) => const Center(child: Text('无法显示图片')),
     );
@@ -314,10 +328,14 @@ class _Artwork extends StatelessWidget {
           ),
         ),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 80, maxHeight: 340),
+          constraints: const BoxConstraints(
+            minWidth: 48,
+            minHeight: 80,
+            maxHeight: 340,
+          ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: _image(1200),
+            child: _image(1200, alignment: Alignment.centerLeft),
           ),
         ),
       ),

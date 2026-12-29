@@ -145,7 +145,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 28),
                 const Center(
                   child: Text(
-                    'ArchievEnt  1.0.1',
+                    'ArchievEnt  1.1.0',
                     style: TextStyle(color: Warm.muted, fontSize: 13),
                   ),
                 ),
@@ -312,8 +312,7 @@ class _TagsState extends State<_Tags> {
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.only(top: 18, bottom: 24),
                     itemCount: tags.length + 1,
-                    separatorBuilder: (_, i) =>
-                        i == 0 ? const SizedBox(height: 8) : const Divider(),
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (_, i) {
                       if (i == 0) {
                         return Column(
@@ -341,27 +340,33 @@ class _TagsState extends State<_Tags> {
                         );
                       }
                       final tag = tags[i - 1];
-                      return Padding(
+                      return Card(
                         key: ValueKey(tag),
-                        padding: const EdgeInsets.symmetric(vertical: 5),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: ArchivePill(tag),
+                        shape: Warm.cardShape,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: Warm.inset,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: ArchivePill(tag),
+                                ),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: '删除 $tag',
-                              onPressed: () => _delete(tag),
-                              icon: const Icon(
-                                Icons.delete_outline_rounded,
-                                color: Warm.danger,
-                                size: 22,
+                              IconButton(
+                                tooltip: '删除 $tag',
+                                onPressed: () => _delete(tag),
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: Warm.danger,
+                                  size: 22,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       );
                     },

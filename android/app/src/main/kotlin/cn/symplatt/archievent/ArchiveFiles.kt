@@ -67,11 +67,12 @@ internal class ArchiveFiles(context: Context) {
             "previous" to previous.isFile)
     }
 
-    fun write(changes: String, tags: List<String>?, removed: List<String>, obsolete: List<String>) {
+    fun write(changes: String, tags: List<String>?, removed: List<String>, obsolete: List<String>,
+              lastWatch: String?) {
         val entries = JSONArray(changes)
         val names = JSONObject().put("entries", entries).images()
         require(names.all { File(images, it).isFile })
-        db.write(entries, tags?.let { JSONArray(it) }, removed)
+        db.write(entries, tags?.let { JSONArray(it) }, removed, lastWatch = lastWatch)
         obsolete.filter { imageName.matches(it) }.forEach { File(images, it).delete() }
     }
 
@@ -182,7 +183,8 @@ internal class ArchiveFiles(context: Context) {
         val next = JSONObject(checkNotNull(pending))
         require(next.images().all { File(images, it).isFile })
         val old = db.snapshot()
-        if (old.getJSONArray("entries").length() > 0 || old.getJSONArray("tags").length() > 0) {
+        if (old.getJSONArray("entries").length() > 0 || old.getJSONArray("tags").length() > 0 ||
+            old.has("lastWatch")) {
             val copy = File(previous.parentFile, "previous.tmp")
             try {
                 copy.outputStream().use { pack(old, it) }
@@ -192,7 +194,8 @@ internal class ArchiveFiles(context: Context) {
                 copy.delete()
             }
         }
-        db.write(next.getJSONArray("entries"), next.getJSONArray("tags"), replaceAll = true)
+        db.write(next.getJSONArray("entries"), next.getJSONArray("tags"), replaceAll = true,
+            lastWatch = if (next.has("lastWatch")) next.getString("lastWatch") else null)
         pending = null
         clean(next)
         Log.i("ArchievEnt", "Archive restored")

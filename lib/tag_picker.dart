@@ -61,7 +61,11 @@ class _TagPickerState extends State<TagPicker> {
                   shape: const StadiumBorder(),
                   side: BorderSide.none,
                   backgroundColor: Warm.tint,
-                  labelStyle: const TextStyle(color: Warm.ink, fontSize: 13),
+                  labelStyle: const TextStyle(
+                    color: Warm.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.normal,
+                  ),
                   deleteButtonTooltipMessage: '移除 $tag',
                   deleteIcon: const Icon(Icons.close_rounded, size: 17),
                   deleteIconColor: const Color(0xffaba5a2),
@@ -127,6 +131,9 @@ class _TagPickerState extends State<TagPicker> {
                           for (final tag in matches)
                             ActionChip(
                               shape: const StadiumBorder(),
+                              labelStyle: const TextStyle(
+                                fontWeight: FontWeight.normal,
+                              ),
                               side: const BorderSide(color: Warm.line),
                               backgroundColor: Warm.surface,
                               label: Text(

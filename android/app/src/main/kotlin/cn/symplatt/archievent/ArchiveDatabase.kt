@@ -10,14 +10,20 @@ import org.json.JSONObject
 // 平台层只拆出需要独立保存的进度、标签和主键，其他字段遵循同一份档案格式。
 // SQLite 行号决定档案顺序。更新原行不让批量移除标签打乱各分类。
 internal class ArchiveDatabase(context: Context) :
-    SQLiteOpenHelper(context, "archive.db", null, 1) {
+    SQLiteOpenHelper(context, "archive.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE entries (id TEXT PRIMARY KEY, body TEXT NOT NULL, progress CHAR(100))")
         db.execSQL("CREATE TABLE tags (name TEXT PRIMARY KEY)")
+        createPreferences(db)
+    }
+
+    private fun createPreferences(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE preferences (id INTEGER PRIMARY KEY CHECK(id=1), lastWatch TEXT NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        error("Unsupported schema")
+        check(old == 1 && new == 2)
+        createPreferences(db)
     }
 
     fun snapshot(): JSONObject {
@@ -34,18 +40,28 @@ internal class ArchiveDatabase(context: Context) :
         db.rawQuery("SELECT name FROM tags ORDER BY rowid", null).use { c ->
             while (c.moveToNext()) tags.put(c.getString(0))
         }
-        return JSONObject().put("app", "ArchievEnt").put("schema", 1)
+        val data = JSONObject().put("app", "ArchievEnt").put("schema", 1)
             .put("entries", entries).put("tags", tags)
+        db.rawQuery("SELECT lastWatch FROM preferences WHERE id=1", null).use { c ->
+            if (c.moveToFirst()) data.put("lastWatch", c.getString(0))
+        }
+        return data
     }
 
     fun write(
         entries: JSONArray, tags: JSONArray?, remove: List<String> = emptyList(),
-        replaceAll: Boolean = false
+        replaceAll: Boolean = false, lastWatch: String? = null
     ) {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            if (replaceAll) db.delete("entries", null, null)
+            if (replaceAll) {
+                db.delete("entries", null, null)
+                db.delete("preferences", null, null)
+            }
+            if (lastWatch != null) {
+                db.execSQL("INSERT OR REPLACE INTO preferences (id,lastWatch) VALUES (1,?)", arrayOf(lastWatch))
+            }
             for (id in remove) db.delete("entries", "id=?", arrayOf(id))
             for (i in entries.length() - 1 downTo 0) {
                 val entry = entries.getJSONObject(i)
