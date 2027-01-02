@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -9,6 +10,50 @@ void notice(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+// 普通横拖识别器只看横向位移，斜划时可能先于列表赢得手势竞争。
+// 越过触摸容差后只允许明显向左的轨迹，中途转为纵滑也会取消整次删除。
+class _DeleteDrag extends HorizontalDragGestureRecognizer {
+  _DeleteDrag() {
+    onlyAcceptDragOnThreshold = true;
+    dragStartBehavior = DragStartBehavior.down;
+  }
+
+  Offset? _origin;
+  bool cancelled = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    cancelled = _origin != null;
+    _origin ??= event.position;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerCancelEvent) cancelled = true;
+    if (event is PointerMoveEvent && !cancelled) {
+      final delta = event.position - _origin!;
+      final slop = computeHitSlop(event.kind, gestureSettings);
+      if (delta.distance > slop && -delta.dx < 2 * delta.dy.abs()) {
+        cancelled = true;
+      }
+    }
+    super.handleEvent(event);
+  }
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind kind,
+    double? slop,
+  ) => !cancelled && super.hasSufficientGlobalDistanceToAccept(kind, slop);
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    super.didStopTrackingLastPointer(pointer);
+    _origin = null;
+  }
 }
 
 // 以松手时的距离判定，不让快速短划直接删除。右滑回来即可取消。
@@ -34,6 +79,36 @@ class _SwipeDeleteState extends State<SwipeDelete>
   );
   static const _threshold = .43;
   bool _busy = false;
+
+  void _configureDrag(_DeleteDrag drag) {
+    drag
+      ..gestureSettings = MediaQuery.gestureSettingsOf(context)
+      ..onStart = (_) {
+        _slide.value = 0;
+      }
+      ..onUpdate = (event) {
+        if (drag.cancelled) {
+          if (!_slide.isAnimating) unawaited(_slide.reverse());
+          return;
+        }
+        final prev = _slide.value;
+        _slide.value = (prev - event.delta.dx / context.size!.width).clamp(
+          0,
+          1,
+        );
+        if (prev < _threshold && _slide.value >= _threshold) {
+          HapticFeedback.selectionClick();
+        }
+      }
+      ..onEnd = (_) {
+        if (drag.cancelled) {
+          unawaited(_slide.reverse());
+        } else {
+          unawaited(_release());
+        }
+      }
+      ..onCancel = () => _slide.reverse();
+  }
 
   @override
   void dispose() {
@@ -65,21 +140,14 @@ class _SwipeDeleteState extends State<SwipeDelete>
       borderRadius: BorderRadius.circular(widget.radius),
       child: AbsorbPointer(
         absorbing: _busy,
-        child: GestureDetector(
+        child: RawGestureDetector(
           behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: (_) => _slide.stop(),
-          onHorizontalDragUpdate: (event) {
-            final prev = _slide.value;
-            _slide.value = (prev - event.delta.dx / context.size!.width).clamp(
-              0,
-              1,
-            );
-            if (prev < _threshold && _slide.value >= _threshold) {
-              HapticFeedback.selectionClick();
-            }
+          gestures: {
+            _DeleteDrag: GestureRecognizerFactoryWithHandlers<_DeleteDrag>(
+              _DeleteDrag.new,
+              _configureDrag,
+            ),
           },
-          onHorizontalDragEnd: (_) => _release(),
-          onHorizontalDragCancel: () => _slide.reverse(),
           child: AnimatedBuilder(
             animation: _slide,
             child: widget.child,

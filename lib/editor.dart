@@ -55,6 +55,7 @@ class _EditorPageState extends State<EditorPage> {
   late String _description = _initial.description;
   late Watch _status = _initial.status ?? widget.store.lastWatch;
   late String _channel = _initial.channel;
+  late final _options = widget.store.platformOptions(_kind);
   late List<String> _tags = _initial.tags;
   late final _profiles = _initial.profiles.map(_ProfileDraft.new).toList();
   late String _progress = _initial.progress;
@@ -205,11 +206,10 @@ class _EditorPageState extends State<EditorPage> {
                     if (_kind.hasChannel)
                       _section(
                         _kind.channelLabel,
-                        TextFormField(
-                          initialValue: _channel,
-                          decoration: const InputDecoration(
-                            hintText: '平台名称或网址',
-                          ),
+                        _PlatformField(
+                          initial: _channel,
+                          options: _options,
+                          hint: '平台名称或网址',
                           onChanged: (s) => _channel = s,
                         ),
                       ),
@@ -337,10 +337,10 @@ class _EditorPageState extends State<EditorPage> {
           MediaQuery.textScalerOf(context).scale(14) * 2 + 16,
         );
         final width = constraints.maxWidth;
-        final count = ((width + 8) / (minimum + 8)).floor().clamp(
-          1,
-          Watch.values.length,
-        );
+        final capacity = ((width + 8) / (minimum + 8)).floor();
+        final count = capacity >= Watch.values.length
+            ? Watch.values.length
+            : capacity.clamp(1, 3);
         final buttonWidth = (width - 8 * (count - 1)) / count;
         return Wrap(
           spacing: 8,
@@ -404,12 +404,10 @@ class _EditorPageState extends State<EditorPage> {
                       spacing: 8,
                       children: [
                         Expanded(
-                          child: TextFormField(
-                            initialValue: draft.name,
-                            decoration: const InputDecoration(
-                              labelText: '平台名称',
-                            ),
-                            textInputAction: TextInputAction.next,
+                          child: _PlatformField(
+                            initial: draft.name,
+                            options: _options,
+                            label: '平台名称',
                             onChanged: (s) => draft.name = s,
                           ),
                         ),
@@ -508,6 +506,68 @@ class _EditorPageState extends State<EditorPage> {
       ),
     );
   }
+}
+
+class _PlatformField extends StatefulWidget {
+  const _PlatformField({
+    required this.initial,
+    required this.options,
+    required this.onChanged,
+    this.label,
+    this.hint,
+  });
+
+  final String initial;
+  final List<String> options;
+  final ValueChanged<String> onChanged;
+  final String? label, hint;
+
+  @override
+  State<_PlatformField> createState() => _PlatformFieldState();
+}
+
+class _PlatformFieldState extends State<_PlatformField> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    controller: _controller,
+    textInputAction: widget.label == null
+        ? TextInputAction.done
+        : TextInputAction.next,
+    onChanged: widget.onChanged,
+    decoration: InputDecoration(
+      labelText: widget.label,
+      hintText: widget.hint,
+      suffixIcon: widget.options.isEmpty
+          ? null
+          : PopupMenuButton<String>(
+              tooltip: '选择已有平台',
+              icon: const Icon(Icons.expand_more_rounded, color: Warm.accent),
+              position: PopupMenuPosition.under,
+              color: Warm.surface,
+              elevation: 0,
+              shape: Warm.cardShape,
+              onSelected: (text) {
+                _controller.value = TextEditingValue(
+                  text: text,
+                  selection: TextSelection.collapsed(offset: text.length),
+                );
+                widget.onChanged(text);
+              },
+              itemBuilder: (_) => [
+                for (final option in widget.options)
+                  PopupMenuItem(value: option, child: Text(option)),
+              ],
+            ),
+    ),
+  );
 }
 
 typedef NameEdit = ({String name, String note});

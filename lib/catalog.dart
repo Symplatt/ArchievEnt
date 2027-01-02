@@ -313,9 +313,7 @@ class _CatalogPageState extends State<CatalogPage> {
     for (final entry in entries) {
       final keys = <String>{};
       for (final profile in entry.profiles) {
-        final name = profile.name.trim().isNotEmpty
-            ? profile.name.trim()
-            : Uri.tryParse(profile.url.trim())?.host ?? '';
+        final name = profile.platform;
         if (name.isEmpty) continue;
         final key = name.toLowerCase();
         labels.putIfAbsent(key, () => name);
@@ -343,6 +341,7 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 
   Widget _cards(List<Entry> entries) {
+    final fields = _CardFields(kind, entries);
     Widget tile(BuildContext context, int index) {
       final entry = entries[index];
       void open() => _open(DetailPage(store: store, id: entry.id));
@@ -357,6 +356,7 @@ class _CatalogPageState extends State<CatalogPage> {
               ? _ArtistCard(store: store, entry: entry, open: open)
               : _TextRow(
                   entry: entry,
+                  fields: fields,
                   open: open,
                   onRename: kind == Kind.game
                       ? () => renameGame(context, store, entry)
@@ -465,7 +465,8 @@ class _CatalogPageState extends State<CatalogPage> {
                           Row(
                             children: [
                               Expanded(
-                                child: InkWell(
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
                                   onLongPress: () => renameGame(
                                     context,
                                     store,
@@ -491,7 +492,7 @@ class _CatalogPageState extends State<CatalogPage> {
                                             height: 1.5,
                                           ),
                                         ),
-                                        if (story.note.isNotEmpty) ...[
+                                        if (story.note.trim().isNotEmpty) ...[
                                           const SizedBox(height: 3),
                                           Text(
                                             story.note,
@@ -593,8 +594,30 @@ class _FilterBar extends StatelessWidget {
   }
 }
 
+// 每个筛选结果或同人文平台组只计算一次，组内卡片共用相同的行。
+class _CardFields {
+  _CardFields(Kind kind, List<Entry> entries)
+    : author = kind.hasAuthor && entries.any((e) => e.author.trim().isNotEmpty),
+      description =
+          kind == Kind.movie ||
+          kind == Kind.game ||
+          entries.any((e) => e.description.trim().isNotEmpty),
+      tags = kind == Kind.fanfic && entries.any((e) => e.tags.isNotEmpty),
+      masterpiece =
+          kind == Kind.fanfic &&
+          entries.any((e) => e.masterpiece.trim().isNotEmpty);
+
+  final bool author, description, tags, masterpiece;
+}
+
 class _TextRow extends StatelessWidget {
-  const _TextRow({required this.entry, required this.open, this.onRename});
+  const _TextRow({
+    required this.entry,
+    required this.fields,
+    required this.open,
+    this.onRename,
+  });
+  final _CardFields fields;
   final VoidCallback? onRename;
   final Entry entry;
   final VoidCallback open;
@@ -603,19 +626,24 @@ class _TextRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = entry;
     final secondary = [
-      if (e.kind.hasAuthor)
+      if (fields.author)
         (
           e.author,
           '作者待填写',
           e.kind == Kind.novel ? Warm.novelAuthor : Warm.muted,
         ),
-      if (e.kind == Kind.fanfic)
+      if (fields.masterpiece)
         (
           e.masterpiece.trim().isEmpty ? '' : '《${e.masterpiece}》',
           '代表作待填写',
           Warm.muted,
         ),
-      (e.description.replaceAll(RegExp(r'[\r\n]+'), ' '), '简介待填写', Warm.muted),
+      if (fields.description)
+        (
+          e.description.replaceAll(RegExp(r'[\r\n]+'), ' '),
+          '简介待填写',
+          Warm.muted,
+        ),
     ];
     final active = e.status == Watch.watching;
     return InkWell(
@@ -653,7 +681,7 @@ class _TextRow extends StatelessWidget {
                 ),
               ],
             ),
-            if (e.kind == Kind.fanfic)
+            if (fields.tags)
               Padding(
                 padding: const EdgeInsets.only(top: 8, bottom: 3),
                 child: SingleChildScrollView(

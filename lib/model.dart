@@ -56,6 +56,7 @@ List<List<Kind>> get categoryRows {
 
 enum Watch {
   watching('在看'),
+  following('追更'),
   done('已看'),
   later('待看'),
   paused('搁置'),
@@ -95,6 +96,9 @@ void _require(bool condition) {
 class Profile {
   const Profile(this.name, this.url);
   final String name, url;
+  String get platform => name.trim().isNotEmpty
+      ? name.trim()
+      : Uri.tryParse(url.trim())?.host ?? '';
   Json toJson() => {'name': name, 'url': url};
   factory Profile.fromJson(Json data) =>
       Profile(data['name'] as String, data['url'] as String);

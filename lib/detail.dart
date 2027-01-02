@@ -63,34 +63,149 @@ class DetailPage extends StatelessWidget {
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 24,
+                    spacing: entry.kind == Kind.fanart ? 16 : 24,
                     children: [
-                      _overview(context, entry),
-                      ?_facts(context, entry),
-                      if (entry.description.isNotEmpty)
-                        _section(
-                          '简介',
-                          Text(
-                            entry.description,
-                            style: const TextStyle(fontSize: 16, height: 1.75),
+                      if (entry.kind == Kind.fanart)
+                        ..._fanart(context, entry)
+                      else ...[
+                        _overview(context, entry),
+                        ?_facts(context, entry),
+                        if (entry.description.isNotEmpty)
+                          _section(
+                            '简介',
+                            Text(
+                              entry.description,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                height: 1.75,
+                              ),
+                            ),
                           ),
-                        ),
-                      if (entry.profiles.isNotEmpty)
-                        _section('平台', _platforms(context, entry)),
-                      if (entry.image.isNotEmpty)
-                        _section(
-                          '代表作',
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: _Artwork(file: store.imageFile(entry.image)),
+                        if (entry.profiles.isNotEmpty)
+                          _section('平台', _platforms(context, entry)),
+                        if (entry.image.isNotEmpty)
+                          _section(
+                            '代表作',
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: _Artwork(
+                                file: store.imageFile(entry.image),
+                              ),
+                            ),
                           ),
-                        ),
+                      ],
                     ],
                   ),
                 ),
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _fanart(BuildContext context, Entry entry) {
+    const label = TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: Warm.muted,
+    );
+    Widget field(String name, Widget value) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        Text(name, style: label),
+        value,
+      ],
+    );
+
+    Widget panel(Widget child) => Card(
+      child: Padding(
+        padding: const EdgeInsets.all(Warm.inset),
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(fontSize: 16, height: 1.5, color: Warm.ink),
+          child: child,
+        ),
+      ),
+    );
+
+    return [
+      panel(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: [
+            _fanartHeader(entry),
+            if (entry.progress.isNotEmpty || entry.description.isNotEmpty)
+              const Divider(),
+            if (entry.progress.isNotEmpty) field('观看进度', Text(entry.progress)),
+            if (entry.description.isNotEmpty)
+              field('简介', Text(entry.description)),
+          ],
+        ),
+      ),
+      if (entry.profiles.isNotEmpty)
+        panel(
+          field(
+            '平台',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, profile) in entry.profiles.indexed) ...[
+                  if (index > 0) const Divider(),
+                  if (profile.url.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(profile.name),
+                    )
+                  else
+                    _link(context, profile.url, platform: profile.name),
+                ],
+              ],
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _fanartHeader(Entry entry) {
+    final identity = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 10,
+      children: [
+        Text(
+          entry.name,
+          style: const TextStyle(
+            fontSize: 26,
+            height: 1.3,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (entry.tags.isNotEmpty) TagList(entry.tags),
+      ],
+    );
+    if (entry.image.isEmpty) return identity;
+    final artwork = _Artwork(file: store.imageFile(entry.image));
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = (box.maxWidth * .38).clamp(0.0, 160.0);
+        // 作者名一行不足六个汉字时，改为上下排布。
+        if (box.maxWidth - width - 16 <
+            MediaQuery.textScalerOf(context).scale(26) * 6) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 16,
+            children: [identity, artwork],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 16,
+          children: [
+            SizedBox(width: width, child: artwork),
+            Expanded(child: identity),
+          ],
         );
       },
     );
@@ -243,7 +358,7 @@ class DetailPage extends StatelessWidget {
     );
   }
 
-  Widget _link(BuildContext context, String value) {
+  Widget _link(BuildContext context, String value, {String platform = ''}) {
     if (!isWebLink(value)) return Text(value);
     return Semantics(
       link: true,
@@ -265,7 +380,25 @@ class DetailPage extends StatelessWidget {
             spacing: 12,
             children: [
               Expanded(
-                child: Text(value, style: const TextStyle(color: Warm.accent)),
+                child: platform.isEmpty
+                    ? Text(value, style: const TextStyle(color: Warm.accent))
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 2,
+                          children: [
+                            Text(platform),
+                            Text(
+                              value,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: Warm.accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
               ),
               const Icon(
                 Icons.open_in_new_rounded,

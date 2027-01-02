@@ -23,6 +23,29 @@ class ArchiveStore extends ChangeNotifier {
       .toList();
   List<Entry> ofKind(Kind kind) =>
       _data.entries.where((e) => e.kind == kind).toList();
+
+  List<String> platformOptions(Kind kind) {
+    final options = <String, String>{};
+    void add(String value) {
+      final text = value.trim();
+      if (text.isEmpty) return;
+      // 网址的路径与查询参数可能区分大小写。
+      final key = isWebLink(text) ? text : text.toLowerCase();
+      options.putIfAbsent(key, () => text);
+    }
+
+    for (final entry in _data.entries) {
+      if (kind.isCreator && entry.kind.isCreator) {
+        for (final profile in entry.profiles) {
+          add(profile.platform);
+        }
+      } else if (kind.hasChannel && entry.kind == kind) {
+        add(entry.channel);
+      }
+    }
+    return options.values.toList();
+  }
+
   Entry? find(String id) => _data.entries.where((e) => e.id == id).firstOrNull;
   Entry _collection(String id) =>
       _data.entries.firstWhere((e) => e.id == id && e.kind == Kind.collection);
